@@ -55,9 +55,35 @@ admin() { # method path [json-body]
   echo
 }
 
+# What the coordinator refuses to start without, checked BEFORE the running one is replaced:
+# a missing or malformed line would otherwise be found by the new container, with the old one
+# already gone. A value is measured, never printed.
+env_value() { sed -n "s/^$1=//p" "$API_HOME/coordinator.env" | tail -1 | sed -E "s/^\"(.*)\"$/\1/; s/^'(.*)'$/\1/"; }
+check_coordinator_env() {
+  local signing next link bad=0
+  signing=$(env_value WEBHOOK_SIGNING_KEY | tr 'A-F' 'a-f'); next=$(env_value WEBHOOK_SIGNING_KEY_NEXT | tr 'A-F' 'a-f')
+  link=$(env_value EXIT_LINK_SECRET)
+  if ! printf '%s' "$signing" | grep -Eq '^[0-9a-f]{64}$'; then
+    echo "coordinator.env: WEBHOOK_SIGNING_KEY must be 64 hex characters (openssl rand -hex 32); it has ${#signing} characters" >&2; bad=1
+  fi
+  if [ -n "$next" ] && ! printf '%s' "$next" | grep -Eq '^[0-9a-f]{64}$'; then
+    echo "coordinator.env: WEBHOOK_SIGNING_KEY_NEXT, when set, must be 64 hex characters; it has ${#next} characters" >&2; bad=1
+  fi
+  if [ "${#link}" -lt 32 ]; then
+    echo "coordinator.env: EXIT_LINK_SECRET must be at least 32 characters (openssl rand -hex 32); it has ${#link}" >&2; bad=1
+  fi
+  # As the coordinator compares them: a hex value is the same key in either case.
+  local link_lc; link_lc=$(printf '%s' "$link" | tr 'A-F' 'a-f')
+  if [ -n "$link" ] && { [ "$link_lc" = "$signing" ] || [ "$link_lc" = "$next" ]; }; then
+    echo "coordinator.env: EXIT_LINK_SECRET holds the value of a webhook signing key; generate each on its own" >&2; bad=1
+  fi
+  [ "$bad" -eq 0 ] || { echo "nothing was built or restarted" >&2; exit 1; }
+}
+
 cmd="${1:-ps}"; shift || true
 case "$cmd" in
   deploy)
+    check_coordinator_env
     cd "$API_HOME/src"
     # `git pull` moves the submodule pointers only. vendor/api-spec is compiled in (the served
     # openapi.json), so the checkout must follow the pointer before the build.
@@ -76,7 +102,7 @@ case "$cmd" in
     ;;
   logs)    dc logs -f --tail 200 "${1:-coordinator}" ;;
   ps)      dc ps ;;
-  up)      dc up -d "$@" ;;
+  up)      check_coordinator_env; dc up -d "$@" ;;
   restart|stop|start) dc "$cmd" "$@" ;;
   psql)
     set -a; . "$ENV"; set +a

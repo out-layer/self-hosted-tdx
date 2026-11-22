@@ -256,6 +256,22 @@ if [ -f "$API_HOME/coordinator.env" ]; then
   [ -z "$pool" ] || [ "$pool" -lt "$PG_MAX_CONNECTIONS" ] \
     || missing+=("coordinator.env: DB_POOL_SIZE=$pool is not below PG_MAX_CONNECTIONS=$PG_MAX_CONNECTIONS ($NET.env)")
 fi
+# The coordinator does not start without its webhook signing key and its exit-link secret.
+# Measured here, never printed; `outlayer-<net>-api deploy` and `up` check them again.
+if [ -f "$API_HOME/coordinator.env" ]; then
+  cval() { sed -n "s/^$1=//p" "$API_HOME/coordinator.env" | tail -1 | sed -E 's/^["'"'"']//; s/["'"'"']$//'; }
+  signing=$(cval WEBHOOK_SIGNING_KEY | tr 'A-F' 'a-f'); next=$(cval WEBHOOK_SIGNING_KEY_NEXT | tr 'A-F' 'a-f')
+  link=$(cval EXIT_LINK_SECRET); link_lc=$(printf '%s' "$link" | tr 'A-F' 'a-f')
+  printf '%s' "$signing" | grep -Eq '^[0-9a-f]{64}$' \
+    || missing+=("coordinator.env: WEBHOOK_SIGNING_KEY — 64 hex characters (openssl rand -hex 32), generated on this node")
+  [ -z "$next" ] || printf '%s' "$next" | grep -Eq '^[0-9a-f]{64}$' \
+    || missing+=("coordinator.env: WEBHOOK_SIGNING_KEY_NEXT — when set, 64 hex characters")
+  [ "${#link}" -ge 32 ] \
+    || missing+=("coordinator.env: EXIT_LINK_SECRET — at least 32 characters (openssl rand -hex 32), generated on this node")
+  [ -z "$link" ] || { [ "$link_lc" != "$signing" ] && [ "$link_lc" != "$next" ]; } \
+    || missing+=("coordinator.env: EXIT_LINK_SECRET holds the value of a webhook signing key — generate each on its own")
+  unset signing next link link_lc
+fi
 # The wasm cache evicts only above WASM_CACHE_MAX_SIZE_GB, and it shares the data image with
 # Postgres: a limit near the image size fills the image first, and Postgres stops on ENOSPC.
 if [ -f "$API_HOME/coordinator.env" ]; then

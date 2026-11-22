@@ -80,6 +80,10 @@ Then up-arrow, as before.
 After editing `coordinator.env`, run `outlayer-testnet-api up`: it recreates the coordinator with the
 new variables. A plain `restart` keeps the old ones.
 
+`deploy` and `up` first check that `coordinator.env` carries `WEBHOOK_SIGNING_KEY` and
+`EXIT_LINK_SECRET` in the form the coordinator takes, and stop before anything is built or
+restarted when it does not: the coordinator refuses to start without them.
+
 ## Hostnames
 
 Only `*.outlayer.ai` is served here, through Cloudflare (an Origin Rule sends the name to
@@ -104,7 +108,7 @@ ours. Their records keep pointing to the old host, which answers every request w
 
    | file | content | mode |
    |---|---|---|
-   | `coordinator.env` | the coordinator's env as it runs today (from `docker inspect`, without `PATH`). `DATABASE_URL`/`REDIS_URL` name the hosts `postgres`/`redis`; `WASM_CACHE_DIR` is `/var/offchainvm/wasm` (the mount) or unset; `WASM_CACHE_MAX_SIZE_GB` ≤ a third of the image; `DB_POOL_SIZE` < `PG_MAX_CONNECTIONS`. `50-api.sh` checks the last three | `600 root:root` |
+   | `coordinator.env` | the coordinator's env as it runs today (from `docker inspect`, without `PATH`). `DATABASE_URL`/`REDIS_URL` name the hosts `postgres`/`redis`; `WASM_CACHE_DIR` is `/var/offchainvm/wasm` (the mount) or unset; `WASM_CACHE_MAX_SIZE_GB` ≤ a third of the image; `DB_POOL_SIZE` < `PG_MAX_CONNECTIONS`; `WEBHOOK_SIGNING_KEY` (64 hex: the Ed25519 key every webhook is signed with) and `EXIT_LINK_SECRET` (the seed of the owner exit-link key), each `openssl rand -hex 32` generated on the node, never copied between networks. `50-api.sh` checks the last five | `600 root:root` |
    | `secrets/pg-password` | the Postgres password (`DATABASE_URL`'s) | `640 root:outlayer-api-pg` |
    | `secrets/redis.conf` | `requirepass <REDIS_URL's password>` | `640 root:outlayer-api` |
    | `nginx/certs/outlayer.ai.pem`, `.key` | the Cloudflare Origin CA cert for `*.outlayer.ai` | `640 root:outlayer-api` |
