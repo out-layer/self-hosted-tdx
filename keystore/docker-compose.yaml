@@ -35,6 +35,9 @@ services:
       NEAR_CONTRACT_ID: ${NEAR_CONTRACT_ID}
       ALLOWED_WORKER_TOKEN_HASHES: ${ALLOWED_WORKER_TOKEN_HASHES}
       ALLOWED_COORDINATOR_TOKEN_HASHES: ${ALLOWED_COORDINATOR_TOKEN_HASHES}
+      # The coordinator's job-ticket public key(s), 64 hex, comma-separated: what /decrypt,
+      # /storage/* and /vrf/generate hold a worker to. Required with TEE_MODE=outlayer_tee.
+      JOB_TICKET_PUBLIC_KEYS: ${JOB_TICKET_PUBLIC_KEYS}
       # TEE + DAO registration
       TEE_MODE: ${TEE_MODE}
       USE_TEE_REGISTRATION: ${USE_TEE_REGISTRATION}
