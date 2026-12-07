@@ -52,7 +52,6 @@ services:
       INIT_ACCOUNT_PRIVATE_KEY: ${INIT_ACCOUNT_PRIVATE_KEY}
       # MPC CKD (Chain Key Derivation) — the keystore pulls its master after the DAO vote passes.
       MPC_CONTRACT_ID: ${MPC_CONTRACT_ID}
-      MPC_DOMAIN_ID: ${MPC_DOMAIN_ID}
       MPC_PUBLIC_KEY: ${MPC_PUBLIC_KEY}
       # dstack guest socket (TDX quotes). Standard dstack socket path inside the CVM.
       DSTACK_SIMULATOR_ENDPOINT: ${DSTACK_SIMULATOR_ENDPOINT}

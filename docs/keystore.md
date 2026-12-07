@@ -74,11 +74,12 @@ Fill, per network:
   `submit_keystore_registration` on boot and pays its gas (full-access ed25519 key).
 - `ALLOWED_WORKER_TOKEN_HASHES` / `ALLOWED_COORDINATOR_TOKEN_HASHES` — `sha256` of the bearer token
   each caller (worker / coordinator) sends; must match their `KEYSTORE_AUTH_TOKEN`.
-- `MPC_CONTRACT_ID` (`v1.signer-prod.testnet` / `v1.signer`), `MPC_DOMAIN_ID=2`, and **`MPC_PUBLIC_KEY`**
-  (BLS12-381 G2 CKD key). The templates ship the current keys.
+- `MPC_CONTRACT_ID` (`v1.signer-prod.testnet` / `v1.signer`) and **`MPC_PUBLIC_KEY`**
+  (BLS12-381 G2 CKD key). The templates ship the current keys. The CKD domain is not a setting: the
+  keystore asks domain 2, fixed in its code.
 
 > **KEY CONTINUITY — read before a first MAINNET deploy.** The master is derived in-TEE from MPC CKD
-> keyed by `(MPC_CONTRACT_ID, MPC_DOMAIN_ID, MPC_PUBLIC_KEY)` and the DAO predecessor — NOT by the
+> keyed by `(MPC_CONTRACT_ID, MPC_PUBLIC_KEY)`, the keystore's fixed CKD domain and the DAO predecessor — NOT by the
 > CVM measurements. A wrong/changed MPC key or contract derives a **different master**, and every
 > already-stored user secret becomes unreadable. For mainnet, confirm `MPC_PUBLIC_KEY` matches the key
 > the existing (Phala) keystore used before deploying. (Do NOT set `KEYSTORE_MASTER_SECRET` — it is
