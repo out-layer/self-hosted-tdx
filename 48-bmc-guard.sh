@@ -7,7 +7,11 @@
 # and the provider keeps its own iDRAC account, which can power the server and clear its logs.
 # The signals the hardware keeps are the chassis intrusion switch and the System Event Log
 # (SEL), both in the BMC. Read from inside the host (in-band IPMI, /dev/ipmi0) and sent off the
-# box at once, they can no longer be erased after the fact by whoever clears the SEL.
+# box at once, a later clear of the SEL does not take back what was already sent.
+#
+# The limit: the bot token lives on this host's disk. Whoever can read the disk (the server off,
+# at the machine) can also use the token — delete what the bot sent in the last 48 hours and post
+# messages of its own. The alerts raise the cost of tampering; they do not make it impossible.
 #
 # What it reports (tools/bmc-guard.sh, every minute):
 #   - the chassis intrusion sensor not normal (repeated hourly until it is)
@@ -16,7 +20,7 @@
 #   - every new SEL entry (power supply lost, memory errors, intrusion, ...)
 #   - the SEL nearly full (it stops recording)
 #   - the host booted: fitting an interposer needs the server off
-#   - the BMC not answering, and answering again
+#   - the BMC not answering (repeated hourly), and answering again
 #   - once a day, the current state: a guard that went silent is noticed by its silence
 #
 # What it does not see: the iDRAC Lifecycle Log (iDRAC logins, power commands, BIOS and firmware
@@ -25,15 +29,16 @@
 # until power returns.
 #
 # The Telegram bot token and chat id live in /etc/bmc-guard.env (root, 0600). They come from the
-# environment of the run that applies them, never from argv:
-#   read -rs BMC_GUARD_TG_TOKEN; export BMC_GUARD_TG_TOKEN BMC_GUARD_TG_CHAT=<chat id>
+# environment of the run that applies them, never from argv, and from a subshell, so the token
+# does not stay in the login shell:
+#   ( read -rs BMC_GUARD_TG_TOKEN; export BMC_GUARD_TG_TOKEN BMC_GUARD_TG_CHAT=<chat id>; ./48-bmc-guard.sh --apply )
 # Without them a re-apply keeps the file that is there.
 #
 # Needs ipmitool (`apt-get install --no-install-recommends ipmitool`; simulate with -s first and
 # set NEEDRESTART_SUSPEND=1 on a node running CVMs). Nothing restarts. Run as root.
 # NON-MUTATING by default.
 #   sudo ./48-bmc-guard.sh            # dry-run: what the BMC says now, what would be installed
-#   sudo -E ./48-bmc-guard.sh --apply # install, send a test message, start the timer
+#   ( ...; ./48-bmc-guard.sh --apply ) # install, send a test message, start the timer (as root)
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 

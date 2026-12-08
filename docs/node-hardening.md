@@ -47,6 +47,29 @@ systemctl mask packagekit.service
 systemctl disable --now fwupd-refresh.timer
 ```
 
+## ssh: keys only
+
+The provider's image lets root log in with a password (`50-cloud-init.conf`,
+`permit-root-login.conf`). Passwords are locked, but sshd still offers the method to the tens
+of thousands of guesses a day that reach port 22. sshd takes the first value it reads, so a
+drop-in named `00-` wins over both files, and over cloud-init rewriting its own:
+
+```bash
+cat > /etc/ssh/sshd_config.d/00-outlayer-hardening.conf <<'EOF'
+# OutLayer node: key-only logins. Read before 50-cloud-init.conf, and the first value sshd reads wins.
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin prohibit-password
+X11Forwarding no
+EOF
+sshd -t && systemctl reload ssh      # reload: open sessions stay
+```
+
+Before closing the session that made the change, open a NEW one with your key. `00-host-setup.sh`
+does this step only when `/root/.ssh/authorized_keys` holds a key. Every key in
+`authorized_keys` (root and `outlayer`) is root on the host: the API stack, its database and
+the vmm that can stop the keystore. Keep only the operators' keys there.
+
 ## Verify
 
 ```bash
@@ -55,6 +78,7 @@ apt-mark showhold | sort | tr '\n' ' '; echo
 #   -> containerd docker.io ipxe-qemu libslirp0 libvirt-daemon-driver-qemu
 #      qemu-system-common qemu-system-data qemu-system-x86 qemu-utils   (9)
 cat /etc/needrestart/conf.d/50-no-auto-restart.conf                # $nrconf{restart} = 'l';
+sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '     # no / without-password
 ```
 
 ## Deliberately left ENABLED (safe — download/report only, never install or restart)

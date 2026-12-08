@@ -65,10 +65,22 @@ printf "# Never auto-restart services on this TDX host — a runtime restart bou
 apt-mark hold \
   containerd docker.io ipxe-qemu libslirp0 libvirt-daemon-driver-qemu \
   qemu-system-common qemu-system-data qemu-system-x86 qemu-utils 2>/dev/null || true
+# ssh: keys only. The provider's image allows root passwords (50-cloud-init.conf,
+# permit-root-login.conf); sshd takes the first value it reads, so 00- wins over both.
+# Not applied while root has no key: that would lock the operator out.
+if ssh-keygen -lf /root/.ssh/authorized_keys >/dev/null 2>&1; then
+  printf '%s\n' "# OutLayer node: key-only logins. Read before 50-cloud-init.conf, and the first value sshd reads wins." \
+    "PasswordAuthentication no" "KbdInteractiveAuthentication no" "PermitRootLogin prohibit-password" "X11Forwarding no" \
+    > /etc/ssh/sshd_config.d/00-outlayer-hardening.conf
+  sshd -t && systemctl reload ssh
+else
+  echo "!! /root/.ssh/authorized_keys has no key: ssh stays open to passwords. Add a key, re-run this script." >&2
+fi
 
 echo "[4/4] Done. Verify services + reboot:"
 echo "  systemctl is-active qgsd pccs docker"
 echo "  apt-mark showhold        # expect the 9 runtime/qemu pkgs"
+echo "  sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '   # expect no / without-password"
 echo "  REBOOT, then: sudo dmesg | grep -i tdx   # expect 'virt/tdx: module initialized'"
 echo "Next: set the Intel PCS API key in /opt/intel/sgx-dcap-pccs/config/default.json (.ApiKey),"
 echo "      restart pccs, and push the platform manifest (see README Step 2)."

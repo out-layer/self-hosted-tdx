@@ -14,7 +14,8 @@ CONF="${BMC_GUARD_CONF:-/etc/bmc-guard.env}"
 STATE="${BMC_GUARD_STATE:-/var/lib/bmc-guard}"
 IPMI_TIMEOUT=40              # seconds; a busy BMC answers `sel elist` slowly
 HEARTBEAT_SEC=86400          # one "still watching" message a day: a silent guard is noticed
-INTRUSION_REPEAT_SEC=3600    # a tripped sensor is repeated hourly until it reads normal again
+INTRUSION_REPEAT_SEC=3600    # a tripped sensor, or a BMC that does not answer, is repeated hourly
+MAX_CHARS=4000               # Telegram takes 4096 characters; a longer message is refused forever
 SEL_FULL_PCT=90
 MAX_LINES=30                 # Telegram takes 4096 characters
 
@@ -34,7 +35,7 @@ NOW=$(date +%s)
 send() { # message on stdin
   local msg rc
   msg=$(mktemp)
-  { echo "[$HOST] bmc-guard"; cat; } > "$msg"
+  { echo "[$HOST] bmc-guard"; cat; } | head -c "$MAX_CHARS" > "$msg"
   curl -sS --fail --max-time 20 -o /dev/null -K - \
     --data-urlencode "chat_id=$TG_CHAT" --data-urlencode "text@$msg" <<EOF
 url = "https://api.telegram.org/bot${TG_TOKEN}/sendMessage"
@@ -51,7 +52,7 @@ NEXT="$STATE/next"
 rm -rf "$NEXT"; mkdir -p "$NEXT"
 stage() { printf '%s\n' "$2" > "$NEXT/$1"; }
 commit() { local f; for f in "$NEXT"/*; do [ -e "$f" ] && mv "$f" "$STATE/"; done; return 0; }
-cap() { awk -v max="$MAX_LINES" 'NR <= max { print } END { if (NR > max) print "… and " NR - max " more" }'; }
+cap() { awk -v max="$MAX_LINES" 'NR <= max { print } END { if (NR > max) print "... and " NR - max " more" }'; }
 
 # --- read the BMC --------------------------------------------------------------------------
 read_bmc() {
@@ -102,13 +103,24 @@ fi
 stage boot_id "$boot_id"
 
 if ! read_bmc; then
-  if [ -z "$(get unreadable)" ]; then add "BMC DOES NOT ANSWER: $BMC_ERR"; fi
-  stage unreadable 1
+  # Repeated hourly: one message followed by silence reads as a transient, and while the
+  # BMC is mute nothing else (intrusion, SEL) can be reported.
+  since=$(get unreadable_since); last=$(get unreadable)
+  [ -n "$since" ] || since=$NOW
+  if [ -z "$last" ]; then
+    add "BMC DOES NOT ANSWER: $BMC_ERR"
+    stage unreadable "$NOW"
+  elif [ $((NOW - last)) -ge "$INTRUSION_REPEAT_SEC" ]; then
+    add "BMC STILL DOES NOT ANSWER since $(date -u -d "@$since" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "$since") UTC: $BMC_ERR"
+    stage unreadable "$NOW"
+  fi
+  stage unreadable_since "$since"
   if [ -n "$MSG" ]; then send <<<"$MSG" || exit 1; fi
   commit; exit 0
 fi
 [ -n "$(get unreadable)" ] && add "BMC answers again"
 stage unreadable ""
+stage unreadable_since ""
 
 if [ ! -f "$STATE/elist" ]; then
   add "$(printf 'baseline taken\n%s' "$(summary)")"

@@ -107,10 +107,13 @@ Log, which the provider's iDRAC account can clear. `48-bmc-guard.sh` installs a 
 both every minute over in-band IPMI and sends to Telegram the intrusion sensor not normal, the
 SEL cleared, every new SEL entry, a host boot and the BMC not answering, plus one state message a
 day. Needs `ipmitool` (the script's header has the safe install). The bot token comes from the
-environment, never argv: `read -rs BMC_GUARD_TG_TOKEN; export BMC_GUARD_TG_TOKEN
-BMC_GUARD_TG_CHAT=<chat id>`, then `./48-bmc-guard.sh` (dry-run) and `./48-bmc-guard.sh --apply`,
-which sends a test message and starts the timer only if it arrived. The iDRAC Lifecycle Log
-(iDRAC logins, power commands, BIOS changes) is not covered: it needs Redfish.
+environment, never argv, in a subshell so it does not stay in the login shell:
+`( read -rs BMC_GUARD_TG_TOKEN; export BMC_GUARD_TG_TOKEN BMC_GUARD_TG_CHAT=<chat id>;
+./48-bmc-guard.sh --apply )` (without `--apply` a dry-run); the apply sends a test message and
+starts the timer only if it arrived. The iDRAC Lifecycle Log (iDRAC logins, power commands, BIOS
+changes) is not covered: it needs Redfish. The token is on the host's disk, so someone with the
+disk can also delete what was sent in the last 48 h: the alerts raise the cost of tampering, they
+do not rule it out.
 
 ### 9. Attestation portal + admin (later)
 The public attestation page (`workers.<domain>`) + authenticated `/admin` are a separate Rust service

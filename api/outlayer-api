@@ -77,6 +77,17 @@ check_coordinator_env() {
   if [ -n "$link" ] && { [ "$link_lc" = "$signing" ] || [ "$link_lc" = "$next" ]; }; then
     echo "coordinator.env: EXIT_LINK_SECRET holds the value of a webhook signing key; generate each on its own" >&2; bad=1
   fi
+  # The archival node settles requests whose outcome was never recorded; same network as the RPC.
+  local rpc archival
+  rpc=$(env_value NEAR_RPC_URL); archival=$(env_value NEAR_ARCHIVAL_RPC_URL)
+  if ! printf '%s' "$archival" | grep -Eq '^https://'; then
+    echo "coordinator.env: NEAR_ARCHIVAL_RPC_URL must be an https URL of an archival node (https://archival-rpc.<net>.fastnear.com/?apiKey=<the NEAR_RPC_URL key>)" >&2; bad=1
+  else
+    for net in mainnet testnet; do
+      case "$rpc" in *"$net"*) case "$archival" in *"$net"*) ;; *)
+        echo "coordinator.env: NEAR_ARCHIVAL_RPC_URL is not a $net node, while NEAR_RPC_URL is" >&2; bad=1 ;; esac ;; esac
+    done
+  fi
   [ "$bad" -eq 0 ] || { echo "nothing was built or restarted" >&2; exit 1; }
 }
 
