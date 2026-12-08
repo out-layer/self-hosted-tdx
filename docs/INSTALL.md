@@ -100,6 +100,18 @@ guard is re-armed by `/usr/local/sbin/cvm-guard-rearm` on every vmm start (drop-
 reload our scripts make, and by `cvm-guard.timer`. Log mode first (`--apply`), one boot of every CVM
 kind, `journalctl -k | grep cvm-guard`, then `CVM_GUARD_MODE=reject ./47-cvm-guard.sh --apply`.
 
+### 8d. BMC guard (`48-bmc-guard.sh`)
+TDX does not cover someone at the machine: with the server off, a memory interposer reads TDX
+memory. The hardware's own record is the BMC: the chassis intrusion switch and the System Event
+Log, which the provider's iDRAC account can clear. `48-bmc-guard.sh` installs a timer that reads
+both every minute over in-band IPMI and sends to Telegram the intrusion sensor not normal, the
+SEL cleared, every new SEL entry, a host boot and the BMC not answering, plus one state message a
+day. Needs `ipmitool` (the script's header has the safe install). The bot token comes from the
+environment, never argv: `read -rs BMC_GUARD_TG_TOKEN; export BMC_GUARD_TG_TOKEN
+BMC_GUARD_TG_CHAT=<chat id>`, then `./48-bmc-guard.sh` (dry-run) and `./48-bmc-guard.sh --apply`,
+which sends a test message and starts the timer only if it arrived. The iDRAC Lifecycle Log
+(iDRAC logins, power commands, BIOS changes) is not covered: it needs Redfish.
+
 ### 9. Attestation portal + admin (later)
 The public attestation page (`workers.<domain>`) + authenticated `/admin` are a separate Rust service
 (`out-layer/attestation-portal`) — not required to run the fleet. Deploy once it ships.

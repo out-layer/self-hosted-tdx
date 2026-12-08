@@ -13,6 +13,21 @@ set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
 
+# Packages come from the Ubuntu archive itself, not the hosting provider's mirror: a provider
+# mirror on its private network fails silently when that network is not routed, and the host
+# then gets no security updates without any error. apt checks the archive's signatures, so a
+# mirror adds nothing. cloud-init is told to keep this file as written.
+cat > /etc/apt/sources.list <<'EOF'
+deb http://archive.ubuntu.com/ubuntu noble main restricted universe multiverse
+deb http://archive.ubuntu.com/ubuntu noble-updates main restricted universe multiverse
+deb http://archive.ubuntu.com/ubuntu noble-backports main restricted universe multiverse
+deb http://security.ubuntu.com/ubuntu noble-security main restricted universe multiverse
+EOF
+rm -f /etc/apt/sources.list.d/ubuntu.sources
+if [ -d /etc/cloud/cloud.cfg.d ]; then
+  printf 'apt:\n  preserve_sources_list: true\n' > /etc/cloud/cloud.cfg.d/99-outlayer-apt.cfg
+fi
+
 echo "[1/3] Base packages (build deps, docker, qemu, node)..."
 apt-get update -qq
 apt-get install -y -qq \

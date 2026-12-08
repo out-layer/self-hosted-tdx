@@ -188,6 +188,7 @@ The worker retries → registers → polls the coordinator → executes tasks.
 | `40-deploy-worker.sh` | Resolve verifiable digest + deploy worker CVM (KMS mode) |
 | `40-deploy-keystore.sh` | Deploy keystore CVM (KMS mode; gateway mode via `GATEWAY_URL`) |
 | `40-deploy-gateway.sh` | Deploy the dstack-gateway CVM (TEE TLS terminator) — see `docs/gateway.md` |
+| `48-bmc-guard.sh` | Chassis intrusion, SEL changes and host boots to Telegram, every minute (`tools/bmc-guard.sh`) |
 | `vmm.toml.template` | Dedicated vmm config (separate ports/CID) |
 | `kms/auth-config.json.template` | auth-simple allowlist (osImages, kms.mrAggregated, apps) |
 | `kms/kms.toml.template` | KMS app config |
