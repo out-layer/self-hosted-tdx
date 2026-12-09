@@ -77,8 +77,23 @@ else
   echo "!! /root/.ssh/authorized_keys has no key: ssh stays open to passwords. Add a key, re-run this script." >&2
 fi
 
+# Time: vote ends, request lifetimes and call windows are wall-clock times. The provider's
+# image points timesyncd at time.servers.com (cloud-init.conf), which does not answer from
+# these hosts. This file sorts after cloud-init's, and its empty NTP= drops that list.
+mkdir -p /etc/systemd/timesyncd.conf.d
+printf '%s\n' "# The provider's time.servers.com does not answer from this host." \
+  "[Time]" "NTP=" "NTP=time.cloudflare.com pool.ntp.org" "FallbackNTP=time.cloudflare.com pool.ntp.org" \
+  > /etc/systemd/timesyncd.conf.d/zz-outlayer.conf
+if systemctl cat systemd-timesyncd.service >/dev/null 2>&1; then
+  timedatectl set-ntp true
+  systemctl restart systemd-timesyncd
+else
+  echo "!! systemd-timesyncd is not installed: set up NTP on this host by hand (time.cloudflare.com)." >&2
+fi
+
 echo "[4/4] Done. Verify services + reboot:"
 echo "  systemctl is-active qgsd pccs docker"
+echo "  timedatectl | grep synchronized   # expect yes"
 echo "  apt-mark showhold        # expect the 9 runtime/qemu pkgs"
 echo "  sshd -T | grep -E '^(passwordauthentication|permitrootlogin) '   # expect no / without-password"
 echo "  REBOOT, then: sudo dmesg | grep -i tdx   # expect 'virt/tdx: module initialized'"

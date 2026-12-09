@@ -170,13 +170,17 @@ echo "  agent host port: $AGENT_HOST_PORT (initial; worker-ctl.sh discovers the 
 # register. `scripts/deploy_tdx.sh` does that automatically (owner-signed, clear_others=false,
 # so previously approved sets survive); doing it by hand means running
 # `add_approved_measurements` before the worker can register.
+#
+# --disk 2G: the image, the container's writable layer and the worker's two caches share it —
+# the WASM bytes and the native code wasmtime compiles from them, each up to
+# WASM_CACHE_MAX_SIZE_MB. --disk is unmeasured: it changes no measurement and needs no approval.
 DEPLOY_OUT="$(python3 "$VMM_CLI" --url "$VMM_URL" deploy \
   --name "$APP_NAME" \
   --compose "$HERE/worker/app-compose.json" \
   --image "$IMAGE_OS" \
   --env-file "$SEALED_ENV" \
   --kms-url "$KMS_URL" \
-  --vcpu 2 --memory 1G --disk 1G \
+  --vcpu 2 --memory 1G --disk 2G \
   --port "tcp:127.0.0.1:$AGENT_HOST_PORT:8090" 2>&1)"
 echo "$DEPLOY_OUT"
 
