@@ -187,7 +187,7 @@ DEPLOY_OUT="$(python3 "$VMM_CLI" --url "$VMM_URL" deploy \
   --env-file "$SEALED_ENV" \
   --kms-url "$KMS_URL" \
   --vcpu 2 --memory 1G --disk 2G \
-  --port "tcp:127.0.0.1:$AGENT_HOST_PORT:8090" 2>&1)"
+  --port "tcp:127.0.0.1:$AGENT_HOST_PORT:8090" 2>&1)" || { echo "$DEPLOY_OUT" >&2; echo "vmm deploy failed" >&2; exit 1; }
 echo "$DEPLOY_OUT"
 
 # Remove the temp /etc/hosts NOW (before the guest's KMS DNS query), then reboot the CVM so its
