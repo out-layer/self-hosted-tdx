@@ -148,8 +148,11 @@ cp worker/<net>-worker.env.template worker/.env.<net>-worker-tdx   # fill secret
 ```
 `40-deploy-worker.sh`:
 - resolves the **verifiable worker image digest** for `<version>` from the GitHub
-  release (`outlayer/near-outlayer-worker@sha256:…`, Sigstore-attested), pins it in
+  release (`outlayer/near-outlayer-worker-tee@sha256:…`, Sigstore-attested), pins it in
   `worker/docker-compose.yaml`;
+- the image is private: the env file carries `DSTACK_DOCKER_USERNAME` and
+  `DSTACK_DOCKER_PASSWORD` (a read-only Docker Hub token), and `worker/prelaunch.sh`, part of
+  the measured app-compose, logs the CVM in with them before the pull;
 - `vmm-cli compose --kms --env-file worker.env` (env encrypted by our KMS, NOT baked
   into the measured compose) → `vmm-cli deploy` (no inbound ports — outbound-only).
 - The worker boots, reads `/var/run/dstack.sock`, generates its TDX quote, and tries

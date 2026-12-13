@@ -5,7 +5,8 @@
 #   vmm-url    : dstack-vmm RPC (default from VMM_URL or http://127.0.0.1:11000)
 #
 # Prereqs: dstack-vmm running (Step 3), per-node KMS deployed + worker app allowlisted
-# in auth-simple (Step 4), worker/worker.env filled (secrets), guest image present.
+# in auth-simple (Step 4), worker/worker.env filled (secrets, among them the read-only token of the
+# private worker image), guest image present.
 set -euo pipefail
 
 VERSION="${1:?usage: 40-deploy-worker.sh <version> [vmm-url]}"
@@ -39,6 +40,10 @@ COMPOSE_NAME="${COMPOSE_NAME:-$APP_NAME}"
 
 [ -f "$ENVFILE" ] || { echo "Missing $ENVFILE (cp from worker/<net>-worker.env.template + fill secrets)"; exit 1; }
 [ "$(stat -c %a "$ENVFILE")" = 600 ] || { echo "$ENVFILE holds secrets and is mode $(stat -c %a "$ENVFILE"); run: chmod 600 $ENVFILE"; exit 1; }
+# The worker image is private: worker/prelaunch.sh logs the CVM in with these two before the pull.
+for k in DSTACK_DOCKER_USERNAME DSTACK_DOCKER_PASSWORD; do
+  grep -qE "^$k=.+" "$ENVFILE" || { echo "$ENVFILE has no $k: the worker image is private, the CVM pulls it with a read-only token (see worker/<net>-worker.env.template)" >&2; exit 1; }
+done
 echo "[env] reading secrets from: $(readlink -f "$ENVFILE" 2>/dev/null || echo "$ENVFILE")  (on $(hostname))"
 
 echo "[1/3] Resolve verifiable worker digest for $VERSION..."
@@ -57,17 +62,17 @@ else
   echo "ERROR: gh is not installed and WORKER_DIGEST is not set." >&2
   echo "  On a machine WITH gh (e.g. your laptop), resolve + verify the digest:" >&2
   echo "    gh release view $VERSION --repo out-layer/outlayer --json body -q .body | grep -iE '\\| *worker *\\|'" >&2
-  echo "    gh attestation verify oci://docker.io/outlayer/near-outlayer-worker@<digest> -R out-layer/outlayer" >&2
+  echo "    gh attestation verify oci://docker.io/outlayer/near-outlayer-worker-tee@<digest> -R out-layer/outlayer" >&2
   echo "  then re-run here with:  WORKER_DIGEST=sha256:<digest> $0 $VERSION" >&2
   exit 1
 fi
 [ -n "$DIGEST" ] || { echo "Could not resolve worker digest for $VERSION — pass WORKER_DIGEST=sha256:..." >&2; exit 1; }
 echo "  worker digest: $DIGEST"
-echo "  verify (on a trusted machine): gh attestation verify oci://docker.io/outlayer/near-outlayer-worker@$DIGEST -R out-layer/outlayer   (releases <= v0.1.58: --owner fastnear)"
+echo "  verify (on a trusted machine): gh attestation verify oci://docker.io/outlayer/near-outlayer-worker-tee@$DIGEST -R out-layer/outlayer   (releases <= v0.1.58: --owner fastnear)"
 # Render the compose with the pinned digest into a TEMP file — never mutate the committed
 # docker-compose.yaml (that would dirty the git tree and block `git pull` on the node).
 RENDERED="$(mktemp "${TMPDIR:-/tmp}/outlayer-worker-compose.XXXXXX")"
-sed "s|image: docker.io/outlayer/near-outlayer-worker@sha256:.*|image: docker.io/outlayer/near-outlayer-worker@$DIGEST|" "$COMPOSE" > "$RENDERED"
+sed "s|image: docker.io/outlayer/near-outlayer-worker-tee@sha256:.*|image: docker.io/outlayer/near-outlayer-worker-tee@$DIGEST|" "$COMPOSE" > "$RENDERED"
 
 # The coordinator and keystore addresses are MEASURED: written into the compose as literals, so
 # they are in its hash (the app id, and RTMR3) and an approved build talks to exactly them. Left
@@ -133,6 +138,7 @@ python3 "$VMM_CLI" --url "$VMM_URL" compose \
   --kms \
   --public-logs --no-instance-id \
   --env-file "$SEALED_ENV" \
+  --prelaunch-script "$HERE/worker/prelaunch.sh" \
   --output "$HERE/worker/app-compose.json"
 
 # Replace-on-redeploy: vmm ALLOWS duplicate VM names, so re-running with the same name would

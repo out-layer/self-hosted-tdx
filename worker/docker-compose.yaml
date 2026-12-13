@@ -9,6 +9,8 @@
 #   dstack decrypts the env inside the CVM and docker-compose substitutes at runtime.
 # - API_BASE_URL and KEYSTORE_BASE_URLS are the exception: 40-deploy-worker.sh writes their values
 #   into the rendered compose as literals, so the addresses the worker talks to are measured.
+# - the image is private: worker/prelaunch.sh (in the measured app-compose) logs in with the
+#   read-only token from the encrypted env before the pull; this compose does not pass it on.
 # - the worker is outbound-only (polls the coordinator); no inbound ports.
 # - /var/run/dstack.sock is provided by dstack inside the CVM (TDX quotes).
 # - single worker service, no compiler sidecar (COMPILATION_ENABLED=false); no docker.sock —
@@ -16,7 +18,7 @@
 
 services:
   worker:
-    image: docker.io/outlayer/near-outlayer-worker@sha256:REPLACE_WITH_RELEASE_DIGEST
+    image: docker.io/outlayer/near-outlayer-worker-tee@sha256:REPLACE_WITH_RELEASE_DIGEST
     restart: on-failure:5
     # A soft stop (`worker-ctl.sh stop`, i.e. `vmm stop` without -f) sends SIGTERM:
     # the worker takes no new task, finishes the one in hand and exits 0. 85 s covers
