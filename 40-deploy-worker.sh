@@ -177,11 +177,12 @@ echo "  agent host port: $AGENT_HOST_PORT (initial; worker-ctl.sh discovers the 
 # so previously approved sets survive); doing it by hand means running
 # `add_approved_measurements` before the worker can register.
 #
-# --memory 16G: what one run can make the worker hold, with room for the worker itself. A run's
-# linear memory goes up to 4096 MB (WASM_MEMORY_CEILING_MB), a composed component has two such
-# memories, and its HTTP request bodies wait in the worker up to the same limit again. Runs are
-# sequential, so one run's worst case is the CVM's. Like the vCPU count, the memory size is
-# measured (RTMR0): a different value is a new measurement set to approve.
+# --memory 2G: every run is given 1024 MB of linear memory, all its memories together (the
+# worker's DEFAULT_MEMORY_CEILING_MB), and beside it the worker holds what the run keeps there
+# (its HTTP bodies and fields, an RPC answer, a task store answer, its stdout and compiled code;
+# listed in worker/src/executor/mod.rs), its own process and the kernel. A CVM too small for
+# that is ended by the kernel when a guest uses what it is given. Memory feeds RTMR0/1 like the
+# vCPU count: a change is a new measurement set.
 #
 # --disk 2G: the image, the container's writable layer and the worker's two caches share it —
 # the WASM bytes and the native code wasmtime compiles from them, each up to
@@ -192,7 +193,7 @@ DEPLOY_OUT="$(python3 "$VMM_CLI" --url "$VMM_URL" deploy \
   --image "$IMAGE_OS" \
   --env-file "$SEALED_ENV" \
   --kms-url "$KMS_URL" \
-  --vcpu 2 --memory 16G --disk 2G \
+  --vcpu 2 --memory 2G --disk 2G \
   --port "tcp:127.0.0.1:$AGENT_HOST_PORT:8090" 2>&1)" || { echo "$DEPLOY_OUT" >&2; echo "vmm deploy failed" >&2; exit 1; }
 echo "$DEPLOY_OUT"
 
