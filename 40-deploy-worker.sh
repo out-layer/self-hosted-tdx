@@ -171,6 +171,13 @@ echo "  agent host port: $AGENT_HOST_PORT (initial; worker-ctl.sh discovers the 
 # so previously approved sets survive); doing it by hand means running
 # `add_approved_measurements` before the worker can register.
 #
+# --memory 2G: every run is given 1024 MB of linear memory, all its memories together (the
+# worker's DEFAULT_MEMORY_CEILING_MB), and beside it the worker holds what the run keeps there
+# (its HTTP bodies and fields, an RPC answer, a task store answer, its stdout and compiled code;
+# listed in worker/src/executor/mod.rs), its own process and the kernel. A CVM too small for
+# that is ended by the kernel when a guest uses what it is given. Memory feeds RTMR0/1 like the
+# vCPU count: a change is a new measurement set.
+#
 # --disk 2G: the image, the container's writable layer and the worker's two caches share it —
 # the WASM bytes and the native code wasmtime compiles from them, each up to
 # WASM_CACHE_MAX_SIZE_MB. --disk is unmeasured: it changes no measurement and needs no approval.
@@ -180,7 +187,7 @@ DEPLOY_OUT="$(python3 "$VMM_CLI" --url "$VMM_URL" deploy \
   --image "$IMAGE_OS" \
   --env-file "$SEALED_ENV" \
   --kms-url "$KMS_URL" \
-  --vcpu 2 --memory 1G --disk 2G \
+  --vcpu 2 --memory 2G --disk 2G \
   --port "tcp:127.0.0.1:$AGENT_HOST_PORT:8090" 2>&1)"
 echo "$DEPLOY_OUT"
 
